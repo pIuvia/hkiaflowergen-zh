@@ -2230,36 +2230,70 @@ const 汉化字典 = {
     "Flower copied": "花朵已复制"
 };
 
-// 2. 纯映射替换（没有正则，只有最基础的文字替换）
-function 替换文字() {
-    // 用浏览器自带的最快扫描器，扫一遍网页里所有的纯文本
-    let 扫描器 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let 节点;
+// 2. 翻译单个文本节点的函数
+function 翻译节点(node) {
+    // 🌟 核心防呆：如果这个节点已经被翻译过，或者没文字，直接滚蛋！
+    if (!node || node.isTranslated) return;
     
-    while (节点 = 扫描器.nextNode()) {
-        let 原文 = 节点.nodeValue;
-        if (!原文 || !原文.trim()) continue;
-        
-        let 新文 = 原文;
-        
-        // 挨个去字典里对，包含就换掉
-        for (let 英文 in 汉化字典) {
-            if (新文.includes(英文)) {
-                新文 = 新文.replace(英文, 汉化字典[英文]); // 纯字面量替换，不写正则！
-            }
+    let 原文 = node.nodeValue;
+    if (!原文 || !原文.trim()) return;
+
+    let 新文 = 原文;
+    
+    // 挨个比对（绝不用正则，用 split/join 最安全，不会被标点搞崩）
+    for (let 英文 in 汉化字典) {
+        if (新文.includes(英文)) {
+            // split/join 等于全局替换，完全不用管标点符号
+            新文 = 新文.split(英文).join(汉化字典[英文]);
         }
-        
-        // 只有文字真变了，才更新到网页上，绝不触发死循环
-        if (原文 !== 新文) {
-            节点.nodeValue = 新文;
-        }
+    }
+
+    // 只有文字真变了，才去修改，并盖上“已翻译”的印章
+    if (原文 !== 新文) {
+        node.nodeValue = 新文;
+        node.isTranslated = true; 
     }
 }
 
-// 3. 网页加载完，只扫这一次！
+// 3. 遍历一个区域内的所有文字
+function 遍历翻译(element) {
+    // 用浏览器自带的超快扫描器
+    const 扫描器 = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let 节点;
+    while (节点 = 扫描器.nextNode()) {
+        翻译节点(节点);
+    }
+}
+
+// 4. 启动！
 document.addEventListener("DOMContentLoaded", () => {
-    // 延迟1秒，等网页那些动态内容加载出来
-    setTimeout(替换文字, 1000);
+    // 网页加载后，先扫一遍
+    setTimeout(() => 遍历翻译(document.body), 1000);
+
+    // 雇一个聪明的保安
+    const 监听器 = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+            // 如果有新节点被加进网页（比如弹窗出现了）
+            if (mutation.type === 'childList') {
+                mutation.addedNodes.forEach(node => {
+                    if (node.nodeType === Node.TEXT_NODE) {
+                        翻译节点(node); // 如果是纯文字，直接翻译
+                    } else if (node.nodeType === Node.ELEMENT_NODE) {
+                        遍历翻译(node); // 如果是一个框，扫描里面
+                    }
+                });
+            } 
+            // 如果是文字内容变了（比如数字从 1 变成 2）
+            else if (mutation.type === 'characterData') {
+                // 清除之前的印章，重新翻译
+                mutation.target.isTranslated = false; 
+                翻译节点(mutation.target);
+            }
+        });
+    });
+
+    // 开始监听
+    监听器.observe(document.body, { childList: true, subtree: true, characterData: true });
 });
 </script>
 </body>
